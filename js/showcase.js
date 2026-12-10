@@ -28,13 +28,11 @@
         scaleY: 1, ease: 'none',
         scrollTrigger: { trigger: tl, start: 'top 70%', end: 'bottom 60%', scrub: 0.6 },
       });
-      const wide = matchMedia('(min-width: 1001px)');
-      items.forEach((item, i) => {
+      items.forEach(item => {
         ST.create({ trigger: item, start: 'top 68%', onEnter: () => item.classList.add('is-active'), onLeaveBack: () => item.classList.remove('is-active') });
-        const fromX = wide.matches ? (i % 2 ? 28 : -28) : 20;
-        gsap.fromTo($('.tl__card', item), { x: fromX, autoAlpha: 0 }, {
-          x: 0, autoAlpha: 1, duration: 0.6, ease: 'power3.out', clearProps: 'transform', immediateRender: true,
-          scrollTrigger: { trigger: item, start: 'top 82%', once: true },
+        gsap.fromTo([$('.tl__year', item), $('.tl__body', item)], { y: 24, autoAlpha: 0 }, {
+          y: 0, autoAlpha: 1, duration: 0.6, ease: 'power3.out', stagger: 0.1, clearProps: 'transform', immediateRender: true,
+          scrollTrigger: { trigger: item, start: 'top 85%', once: true },
         });
       });
     } else {
