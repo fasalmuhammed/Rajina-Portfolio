@@ -40,12 +40,14 @@
     simResolutionMobile: 180,
     maxDpr: 1,               // render-resolution cap (the water is soft; 1 is plenty)
     maxDprMobile: 1.5,
+    maxPixels: 1400000,      // render-pixel budget; larger canvases render slightly softer to hold frame rate
     fadeBottom: 160,         // CSS px at the bottom that blend into colors.fade
     idleDrops: true,         // an occasional faint drip so the simulation is never fully still
     stepsPerSecond: 120,     // fixed simulation rate, independent of display refresh
     autoQuality: true,       // lower the render resolution if frames run slow
     reducedMotion: false,    // render a single still frame, no loop, no input
     eventTarget: null,       // where to listen for pointer input (defaults to window)
+    ticker: null,            // optional shared loop with add(fn)/remove(fn), e.g. gsap.ticker; else requestAnimationFrame
   };
 
   const MAX_DROPS = 24;
@@ -261,6 +263,7 @@ void main() {
       this._scale = 1;
       this._light = { x: 0.3, y: 0.55, tx: 0.3, ty: 0.55 };
       this._frame = this._frame.bind(this);
+      this._tick = () => this._frame(performance.now());
       this._handlers = [];
       this._mobile = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
 
@@ -367,7 +370,9 @@ void main() {
       const r = this.canvas.getBoundingClientRect();
       const cw = Math.max(1, r.width), ch = Math.max(1, r.height);
       this.cssW = cw; this.cssH = ch;
-      const dpr = Math.min(devicePixelRatio || 1, this._mobile ? this.o.maxDprMobile : this.o.maxDpr) * this._scale;
+      let dpr = Math.min(devicePixelRatio || 1, this._mobile ? this.o.maxDprMobile : this.o.maxDpr) * this._scale;
+      const px = cw * ch * dpr * dpr;
+      if (this.o.maxPixels && px > this.o.maxPixels) dpr *= Math.sqrt(this.o.maxPixels / px);
       const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
       if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
 
@@ -443,8 +448,14 @@ void main() {
     }
     _sync() {
       const run = this._wanted && this._visible && !document.hidden && !this._lost;
-      if (run && !this._running) { this._running = true; this._prev = performance.now(); this._raf = requestAnimationFrame(this._frame); }
-      else if (!run && this._running) { this._running = false; cancelAnimationFrame(this._raf); }
+      const T = this.o.ticker;
+      if (run && !this._running) {
+        this._running = true; this._prev = performance.now();
+        if (T) T.add(this._tick); else this._raf = requestAnimationFrame(this._frame);
+      } else if (!run && this._running) {
+        this._running = false;
+        if (T) T.remove(this._tick); else cancelAnimationFrame(this._raf);
+      }
     }
 
     _frame(now) {
@@ -467,7 +478,7 @@ void main() {
       }
       this._render();
       if (this.o.autoQuality) this._quality(dt);
-      this._raf = requestAnimationFrame(this._frame);
+      if (!this.o.ticker) this._raf = requestAnimationFrame(this._frame);
     }
 
     // after a warm-up (page load stutters), step resolution down only on two slow windows in a row

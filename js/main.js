@@ -2,25 +2,48 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-  /* nav */
+  /* nav: compact state, scroll progress, mobile menu */
   const nav = $('#nav'), burger = $('#burger'), links = $('#navLinks');
-  const onScroll = () => nav.classList.toggle('is-scrolled', scrollY > 8);
+  const indicator = $('#navIndicator'), progress = $('#scrollProgress');
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      nav.classList.toggle('is-scrolled', scrollY > 8);
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (progress) progress.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max).toFixed(4) : 0})`;
+    });
+  };
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  const setMenu = open => { nav.classList.toggle('is-open', open); burger.setAttribute('aria-expanded', open); burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu'); };
+
+  const setMenu = open => {
+    nav.classList.toggle('is-open', open);
+    burger.setAttribute('aria-expanded', open);
+    burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    if (open) { const first = $('a', links); first && first.focus({ preventScroll: true }); }
+  };
   burger.addEventListener('click', () => setMenu(!nav.classList.contains('is-open')));
   $$('a', links).forEach(a => a.addEventListener('click', () => setMenu(false)));
-  addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && nav.classList.contains('is-open')) { setMenu(false); burger.focus(); }
+  });
+  document.addEventListener('pointerdown', e => { if (nav.classList.contains('is-open') && !nav.contains(e.target)) setMenu(false); });
 
+  /* active section: highlight the link and slide the indicator pill under it */
+  const moveIndicator = () => {
+    if (!indicator) return;
+    const a = $('a.active:not(.btn)', links);
+    indicator.classList.toggle('is-on', !!a);
+    if (a) { indicator.style.width = a.offsetWidth + 'px'; indicator.style.transform = `translateX(${a.offsetLeft}px)`; }
+  };
   const spy = new IntersectionObserver(entries => entries.forEach(en => {
-    if (en.isIntersecting) $$('a', links).forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    if (!en.isIntersecting) return;
+    $$('a', links).forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    moveIndicator();
   }), { rootMargin: '-45% 0px -50% 0px' });
   $$('main section[id]').forEach(s => spy.observe(s));
-
-  /* reveal on scroll */
-  const io = new IntersectionObserver(entries => entries.forEach(en => {
-    if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
-  }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-  $$('.reveal').forEach(el => io.observe(el));
+  addEventListener('resize', moveIndicator, { passive: true });
 
   /* hostel mock: seats slowly get allotted */
   const hg = $('#hostelGrid');
