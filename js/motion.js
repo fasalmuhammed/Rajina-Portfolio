@@ -6,6 +6,8 @@
      data-reveal-delay="0.2"        extra delay in seconds
      data-magnetic="0.3"            magnetic pull strength (desktop pointers only)
      data-parallax="0.12"           scroll parallax amount (fraction of element height)
+     data-spotlight                 cursor-following light inside a card (sets --sx / --sy; works with reduced motion)
+     data-tilt="4"                  gentle 3D tilt toward the pointer, in degrees (desktop pointers only)
    Programmatic API: window.Motion.{ scrollTo, reveal, magnetic, parallax, refresh, lenis, config }
 
    Everything degrades: no GSAP → content simply shows; reduced motion → native scrolling, no entrance,
@@ -14,11 +16,14 @@
   'use strict';
 
   const MOTION_CONFIG = {
-    ease: 'expo.out',
-    revealDuration: 0.9,
+    ease: 'expo.out',               // hero entrance
+    revealEase: 'power3.out',       // scroll reveals
+    revealDuration: 0.65,           // cards and blocks
+    headingDuration: 0.75,          // masked headings
     revealStart: 'top 88%',         // when a reveal fires: element top reaches 88% of the viewport
     revealDistance: 32,             // px travelled by fade-up / slides
-    staggerEach: 0.09,
+    staggerEach: 0.1,
+    tiltMax: 4,                     // degrees
     smoothScroll: { lerp: 0.1, wheelMultiplier: 1 },   // lower lerp = silkier, higher = snappier
     anchorDuration: 1.15,
     magneticStrength: 0.25,
@@ -37,6 +42,18 @@
 
   const api = { config: MOTION_CONFIG, BREAKPOINTS, lenis: null, scrollTo: goTo, reveal: () => {}, magnetic: () => {}, parallax: () => {}, refresh: () => {} };
   window.Motion = api;
+
+  /* ---------- cursor spotlight (pure CSS variables, so it also runs with reduced motion) ---------- */
+  function spotlight(el) {
+    if (!finePointer || el.__spot) return; el.__spot = true;
+    let raf = 0, x = 0, y = 0;
+    el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect(); x = e.clientX - r.left; y = e.clientY - r.top;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.style.setProperty('--sx', x.toFixed(1) + 'px'); el.style.setProperty('--sy', y.toFixed(1) + 'px'); });
+    }, { passive: true });
+  }
+  document.querySelectorAll('[data-spotlight]').forEach(spotlight);
+  api.spotlight = spotlight;
 
   if (!gsap || reduce) { showAll(); bindAnchors(); return; }
   if (window.ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
@@ -129,14 +146,14 @@
     const type = el.dataset.reveal || 'fade-up';
     const delay = parseFloat(el.dataset.revealDelay) || 0;
     const scrollTrigger = ST ? { trigger: el, start: MOTION_CONFIG.revealStart, once: true } : undefined;
-    const base = { duration: MOTION_CONFIG.revealDuration, ease: MOTION_CONFIG.ease, delay, scrollTrigger, immediateRender: true };
+    const base = { duration: MOTION_CONFIG.revealDuration, ease: MOTION_CONFIG.revealEase, delay, scrollTrigger, immediateRender: true };
     if (type === 'stagger') {
       gsap.fromTo(el.children, { y: MOTION_CONFIG.revealDistance * 0.85, autoAlpha: 0 }, Object.assign({ y: 0, autoAlpha: 1, stagger: MOTION_CONFIG.staggerEach, clearProps: 'transform' }, base));
     } else if (type === 'mask') {
       const s = splitLines(el);
       gsap.set(el, { autoAlpha: 1 });
-      if (s) gsap.from(s.lines, Object.assign({}, base, { yPercent: 115, stagger: 0.08, onComplete: () => s.revert() }));
-      else gsap.fromTo(el, { y: 24, autoAlpha: 0 }, Object.assign({ y: 0, autoAlpha: 1 }, base));
+      if (s) gsap.from(s.lines, Object.assign({}, base, { duration: MOTION_CONFIG.headingDuration, yPercent: 115, stagger: 0.08, onComplete: () => s.revert() }));
+      else gsap.fromTo(el, { y: 24, autoAlpha: 0 }, Object.assign({ y: 0, autoAlpha: 1 }, base, { duration: MOTION_CONFIG.headingDuration }));
     } else if (type === 'image') {
       gsap.fromTo(el, { clipPath: 'inset(14% 6% 14% 6% round 28px)', scale: 1.04, autoAlpha: 0 }, Object.assign({ clipPath: 'inset(0% 0% 0% 0% round 0px)', scale: 1, autoAlpha: 1, duration: 1.2, clearProps: 'clipPath,transform' }, base));
     } else {
@@ -169,11 +186,30 @@
     gsap.fromTo(el, { yPercent: a * 50 }, { yPercent: -a * 50, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true } });
   }
 
-  Object.assign(api, { reveal, magnetic, parallax, refresh: () => ST && ST.refresh() });
+  /* ---------- tilt ----------
+     Writes `transform` itself (GSAP would also pin `translate: none` inline), so CSS hover lifts on the
+     `translate` property keep working alongside the rotation. */
+  function tilt(el, max) {
+    if (!finePointer || el.__tilt) return; el.__tilt = true;
+    const deg = Math.min(5, parseFloat(max != null ? max : el.dataset.tilt) || MOTION_CONFIG.tiltMax);
+    const p = { x: 0, y: 0 };
+    const apply = () => { el.style.transform = (p.x || p.y) ? `perspective(900px) rotateX(${p.x.toFixed(2)}deg) rotateY(${p.y.toFixed(2)}deg)` : ''; };
+    const rx = gsap.quickTo(p, 'x', { duration: 0.35, ease: 'power2.out', onUpdate: apply });
+    const ry = gsap.quickTo(p, 'y', { duration: 0.35, ease: 'power2.out', onUpdate: apply });
+    el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect();
+      ry(((e.clientX - r.left) / r.width - 0.5) * 2 * deg);
+      rx(-((e.clientY - r.top) / r.height - 0.5) * 2 * deg);
+    }, { passive: true });
+    el.addEventListener('pointerleave', () => { rx(0); ry(0); });
+  }
+
+  Object.assign(api, { reveal, magnetic, parallax, tilt, refresh: () => ST && ST.refresh() });
 
   /* ---------- boot ---------- */
   document.querySelectorAll('[data-magnetic]').forEach(el => magnetic(el));
   document.querySelectorAll('[data-parallax]').forEach(el => parallax(el));
+  document.querySelectorAll('[data-tilt]').forEach(el => tilt(el));
   try { reveal(); } catch (e) { console.warn('[motion] reveals failed', e); }
   root.classList.remove('js-reveal');
   fontsReady().then(entrance).catch(e => { console.warn('[motion] entrance failed', e); showAll(); });

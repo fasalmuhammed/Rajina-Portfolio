@@ -39,28 +39,11 @@
   };
   const spy = new IntersectionObserver(entries => entries.forEach(en => {
     if (!en.isIntersecting) return;
-    $$('a', links).forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    $$('a', links).forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + (en.target.dataset.nav || en.target.id)));
     moveIndicator();
   }), { rootMargin: '-45% 0px -50% 0px' });
   $$('main section[id]').forEach(s => spy.observe(s));
   addEventListener('resize', moveIndicator, { passive: true });
-
-  /* hostel mock: seats slowly get allotted */
-  const hg = $('#hostelGrid');
-  if (hg) {
-    const pattern = ['f', 'v', 'f', 'p', 'v', 'f', 'f', 'v', 'p', 'f', 'v', 'f'];
-    pattern.forEach((st, i) => {
-      const room = document.createElement('div'); room.className = 'room';
-      room.innerHTML = `<span>${101 + i}</span><div><i class="${st}"></i><i class="${pattern[(i + 3) % 12]}"></i></div>`;
-      hg.appendChild(room);
-    });
-    setInterval(() => {
-      const open = $$('i.v, i.p', hg);
-      if (!open.length) { $$('i', hg).forEach((s, i) => { s.className = pattern[(i * 5) % 12]; }); return; }
-      const s = open[Math.floor(Math.random() * open.length)];
-      s.className = s.classList.contains('p') ? 'f' : 'p';
-    }, 1600);
-  }
 
   /* contact form → mail app */
   const form = $('#contactForm'), note = $('#formNote');
