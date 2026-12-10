@@ -54,7 +54,7 @@
   bindAnchors();
 
   /* ---------- anchors (offset for the sticky nav, history, focus) ---------- */
-  function navOffset() { return (parseFloat(getComputedStyle(root).getPropertyValue('--nav-h')) || 84) + 8; }
+  function navOffset() { const n = document.getElementById('nav'); return (n ? n.offsetHeight : 84) + 8; }
   function goTo(hash, push) {
     const id = decodeURIComponent((hash || '').replace(/^#/, ''));
     const el = id ? document.getElementById(id) : null;
