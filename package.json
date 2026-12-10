@@ -1,0 +1,10 @@
+{
+  "name": "rajina-portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rajina C — pastel 3D portfolio with a cursor-tracking portrait",
+  "scripts": {
+    "dev": "node tools/dev-server.js",
+    "start": "node tools/dev-server.js --no-reload"
+  }
+}
